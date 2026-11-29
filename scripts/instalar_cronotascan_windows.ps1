@@ -6,7 +6,7 @@ $ErrorActionPreference = "Stop"
 $Raiz = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $Raiz
 
-Write-Host "=== CronotaScan — instalacao ===" -ForegroundColor Cyan
+Write-Host "=== CronotaScan - instalacao ===" -ForegroundColor Cyan
 Write-Host "Pasta: $Raiz"
 
 function Get-PythonCmd {
@@ -14,7 +14,8 @@ function Get-PythonCmd {
         try {
             $v = & $cmd -c "import sys; print(sys.version_info[:2])" 2>$null
             if ($LASTEXITCODE -eq 0) {
-                $parts = $v -replace "[() ]", "" -split ","
+                $limpo = ($v -replace '[^0-9,]', '').Trim(',')
+                $parts = $limpo.Split(',')
                 $major = [int]$parts[0]
                 $minor = [int]$parts[1]
                 if ($major -gt 3 -or ($major -eq 3 -and $minor -ge 11)) {
