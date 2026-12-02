@@ -1,0 +1,39 @@
+diff --git a/main.py b/main.py
+index ea2ff1d..6c08551 100644
+--- a/main.py
++++ b/main.py
+@@ -12,6 +12,9 @@ from datetime import datetime
+ from pathlib import Path
+ from typing import Any
+ 
++from fastapi.exceptions import RequestValidationError
++from starlette.exceptions import HTTPException as StarletteHTTPException
++
+ from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
+ from fastapi.responses import FileResponse, JSONResponse, Response
+ from fastapi.staticfiles import StaticFiles
+@@ -156,6 +159,24 @@ async def tratar_erro_generico(
+     )
+ 
+ 
++@app.exception_handler(StarletteHTTPException)
++async def tratar_http(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
++    """DEF-09: erros levantados com HTTPException também seguem o padrão em português."""
++    mensagem = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
++    return _json_erro(int(exc.status_code), mensagem, "http_error")
++
++
++@app.exception_handler(RequestValidationError)
++async def tratar_validacao(_request: Request, exc: RequestValidationError) -> JSONResponse:
++    """DEF-03: campo ausente ou inválido responde em português, não em inglês."""
++    campos = ", ".join(str(e["loc"][-1]) for e in exc.errors())
++    return _json_erro(
++        status.HTTP_422_UNPROCESSABLE_ENTITY,
++        f"Campo obrigatório ausente ou inválido: {campos}.",
++        "validacao",
++    )
++
++
+ @app.get("/")
+ async def raiz() -> FileResponse:
+     """Entrega a interface visual (SPA) do protótipo."""

@@ -1,0 +1,28 @@
+# Regressão automática: roda unitários + integração a cada push e pull request.
+name: Testes CronoScan
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar dependências
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgl1
+          pip install -r requirements.txt
+          pip install pytest pytest-cov httpx requests playwright
+      - name: Rodar testes com cobertura
+        run: pytest tests/unit tests/integracao tests/test_fixtures_disco.py tests/test_processador_imagem.py --cov=core --cov=main --cov-report=term --cov-report=html:evidencias/cobertura --junitxml=evidencias/relatorio_pytest.xml
+      - name: Guardar relatório de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura
+          path: evidencias

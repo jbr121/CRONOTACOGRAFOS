@@ -1,0 +1,375 @@
+{
+  "info": {
+    "name": "CronoScan: testes de API",
+    "description": "Testes de integração da API do CronoScan (M3). Rodar com o servidor ligado (python main.py). Na primeira vez, nas requisições de upload, confira se o campo 'arquivo' aponta para tests/fixtures/disco_reto.png.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "CT-060 Health check (RNF01)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"status = ok\", () => pm.expect(pm.response.json().status).to.eql(\"ok\"));",
+              "pm.test(\"responde em menos de 2 s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "CT-061 Upload válido grava a viagem (API ↔ analisador ↔ banco)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const c = pm.response.json();",
+              "pm.test(\"sucesso = true\", () => pm.expect(c.sucesso).to.eql(true));",
+              "pm.test(\"devolve viagem_id\", () => pm.expect(c.viagem_id).to.be.a(\"number\"));",
+              "pm.test(\"placa normalizada\", () => pm.expect(c.placa_veiculo).to.eql(\"PMN1A23\"));",
+              "pm.collectionVariables.set(\"viagemId\", c.viagem_id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/upload-disco/",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "upload-disco"
+          ]
+        },
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "placa_veiculo",
+              "value": "pmn1a23",
+              "type": "text"
+            },
+            {
+              "key": "arquivo",
+              "type": "file",
+              "src": "tests/fixtures/disco_reto.png"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "CT-062 Viagem aparece no histórico (API ↔ banco)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const ids = pm.response.json().viagens.map(v => v.id);",
+              "pm.test(\"viagem recém-gravada está na lista\", () => pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"viagemId\"))));",
+              "pm.test(\"responde em menos de 3 s (RNF02)\", () => pm.expect(pm.response.responseTime).to.be.below(3000));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/viagens",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "viagens"
+          ]
+        }
+      }
+    },
+    {
+      "name": "CT-063 Detalhe da viagem gravada",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const c = pm.response.json();",
+              "pm.test(\"é a mesma placa\", () => pm.expect(c.placa_veiculo).to.eql(\"PMN1A23\"));",
+              "pm.test(\"tem lista de infrações\", () => pm.expect(c.infracoes).to.be.an(\"array\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/viagens/{{viagemId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "viagens",
+            "{{viagemId}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "CT-064 Laudo PDF da viagem (API ↔ gerador de PDF)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"é um PDF\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/pdf\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/viagens/{{viagemId}}/pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "viagens",
+            "{{viagemId}}",
+            "pdf"
+          ]
+        }
+      }
+    },
+    {
+      "name": "CT-065 Viagem inexistente",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"mensagem em português\", () => pm.expect(pm.response.json().mensagem).to.include(\"não encontrada\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/viagens/999999",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "viagens",
+            "999999"
+          ]
+        }
+      }
+    },
+    {
+      "name": "CT-066 Placa fora do formato é recusada",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"mensagem 'Placa inválida'\", () => pm.expect(pm.response.json().mensagem).to.include(\"Placa inválida\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/upload-disco/",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "upload-disco"
+          ]
+        },
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "placa_veiculo",
+              "value": "AB12",
+              "type": "text"
+            },
+            {
+              "key": "arquivo",
+              "type": "file",
+              "src": "tests/fixtures/disco_reto.png"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "CT-067 Segurança: XSS na placa é recusado",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400 (não grava HTML)\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/upload-disco/",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "upload-disco"
+          ]
+        },
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "placa_veiculo",
+              "value": "<script>alert(1)</script>",
+              "type": "text"
+            },
+            {
+              "key": "arquivo",
+              "type": "file",
+              "src": "tests/fixtures/disco_reto.png"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "CT-068 Segurança: SQL Injection no filtro",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"não devolve a tabela inteira\", () => pm.expect(pm.response.json().total).to.eql(0));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/viagens?placa=' OR '1'='1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "viagens"
+          ],
+          "query": [
+            {
+              "key": "placa",
+              "value": "' OR '1'='1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "CT-069 Segurança: id não numérico",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422 (tipagem barra o ataque)\", () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/viagens/1 OR 1=1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "viagens",
+            "1 OR 1=1"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8081"
+    },
+    {
+      "key": "viagemId",
+      "value": "1"
+    }
+  ]
+}

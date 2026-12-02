@@ -1,0 +1,14 @@
+diff --git a/main.py b/main.py
+index ea2ff1d..3d40197 100644
+--- a/main.py
++++ b/main.py
+@@ -425,4 +425,9 @@ async def upload_disco(
+ 
+     dados = await arquivo.read()
++    if len(dados) > 20 * 1024 * 1024:
++        raise HTTPException(
++            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
++            detail="O arquivo passa do limite de 20 MB. Envie uma foto menor.",
++        )
+     if not dados:
+         raise HTTPException(

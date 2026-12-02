@@ -12,9 +12,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
@@ -153,6 +157,24 @@ async def tratar_erro_generico(
         status.HTTP_500_INTERNAL_SERVER_ERROR,
         f"Erro interno inesperado: {exc}",
         "erro_interno",
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def tratar_http(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """DEF-09: erros levantados com HTTPException também seguem o padrão em português."""
+    mensagem = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
+    return _json_erro(int(exc.status_code), mensagem, "http_error")
+
+
+@app.exception_handler(RequestValidationError)
+async def tratar_validacao(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """DEF-03: campo ausente ou inválido responde em português, não em inglês."""
+    campos = ", ".join(str(e["loc"][-1]) for e in exc.errors())
+    return _json_erro(
+        status.HTTP_422_UNPROCESSABLE_ENTITY,
+        f"Campo obrigatório ausente ou inválido: {campos}.",
+        "validacao",
     )
 
 
@@ -424,27 +446,36 @@ async def upload_disco(
         )
 
     dados = await arquivo.read()
+    if len(dados) > 20 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="O arquivo passa do limite de 20 MB. Envie uma foto menor.",
+        )
     if not dados:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="O arquivo enviado está vazio.",
         )
 
+    # DEF-08: as etapas pesadas (OpenCV) rodam numa thread separada, para o
+    # servidor continuar atendendo os outros usuários enquanto a foto é processada.
     try:
-        resultado = leitor.processar(dados)
+        resultado = await run_in_threadpool(leitor.processar, dados)
 
         nome_origem = Path(arquivo.filename or "disco").stem
-        caminho_salvo = leitor.salvar_imagem_desdobrada(
+        caminho_salvo = await run_in_threadpool(
+            leitor.salvar_imagem_desdobrada,
             resultado.imagem_desdobrada,
             nome_base=nome_origem,
         )
 
-        curva_tratada = leitor.extrair_curva_velocidade(resultado)
-        analise = analisador.analisar_infracoes(
+        curva_tratada = await run_in_threadpool(leitor.extrair_curva_velocidade, resultado)
+        analise = await run_in_threadpool(
+            analisador.analisar_infracoes,
             curva_tratada,
             limite_velocidade=LIMITE_VELOCIDADE_PADRAO_KMH,
         )
-        zigue_zague = leitor.medir_distancia_zigue_zague(resultado)
+        zigue_zague = await run_in_threadpool(leitor.medir_distancia_zigue_zague, resultado)
     except ErroProcessamentoDisco:
         # Deixa o exception handler global formatar 400/422 em português
         raise

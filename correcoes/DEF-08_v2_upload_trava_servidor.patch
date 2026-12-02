@@ -1,0 +1,43 @@
+diff --git a/main.py b/main.py
+index ea2ff1d..2947736 100644
+--- a/main.py
++++ b/main.py
+@@ -15,6 +15,7 @@ from typing import Any
+ from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
+ from fastapi.responses import FileResponse, JSONResponse, Response
+ from fastapi.staticfiles import StaticFiles
++from starlette.concurrency import run_in_threadpool
+ from sqlalchemy import func, select
+ from sqlalchemy.exc import SQLAlchemyError
+ from sqlalchemy.orm import Session, selectinload
+@@ -430,21 +431,25 @@ async def upload_disco(
+             detail="O arquivo enviado está vazio.",
+         )
+ 
++    # DEF-08: as etapas pesadas (OpenCV) rodam numa thread separada, para o
++    # servidor continuar atendendo os outros usuários enquanto a foto é processada.
+     try:
+-        resultado = leitor.processar(dados)
++        resultado = await run_in_threadpool(leitor.processar, dados)
+ 
+         nome_origem = Path(arquivo.filename or "disco").stem
+-        caminho_salvo = leitor.salvar_imagem_desdobrada(
++        caminho_salvo = await run_in_threadpool(
++            leitor.salvar_imagem_desdobrada,
+             resultado.imagem_desdobrada,
+             nome_base=nome_origem,
+         )
+ 
+-        curva_tratada = leitor.extrair_curva_velocidade(resultado)
+-        analise = analisador.analisar_infracoes(
++        curva_tratada = await run_in_threadpool(leitor.extrair_curva_velocidade, resultado)
++        analise = await run_in_threadpool(
++            analisador.analisar_infracoes,
+             curva_tratada,
+             limite_velocidade=LIMITE_VELOCIDADE_PADRAO_KMH,
+         )
+-        zigue_zague = leitor.medir_distancia_zigue_zague(resultado)
++        zigue_zague = await run_in_threadpool(leitor.medir_distancia_zigue_zague, resultado)
+     except ErroProcessamentoDisco:
+         # Deixa o exception handler global formatar 400/422 em português
+         raise

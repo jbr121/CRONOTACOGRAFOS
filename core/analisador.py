@@ -16,6 +16,8 @@ MINUTOS_PARADA_PROLONGADA: Final[int] = 10
 LIMITE_VELOCIDADE_PADRAO_KMH: Final[float] = 80.0
 # Após a média móvel, valores muito baixos são tratados como parado (0.0)
 TOLERANCIA_PARADO_KMH: Final[float] = 0.5
+# RN03: excesso só vira infração com pelo menos 2 minutos contínuos
+MINUTOS_EXCESSO_MINIMO: Final[int] = 2
 
 
 class PontoCurva(TypedDict):
@@ -179,6 +181,10 @@ class AnalisadorDisco:
         def fechar(fim_exclusivo: int) -> None:
             nonlocal inicio, maxima
             if inicio is None:
+                return
+            if fim_exclusivo - inicio < MINUTOS_EXCESSO_MINIMO:
+                inicio = None
+                maxima = 0.0
                 return
             infracoes.append(
                 {
